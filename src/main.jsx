@@ -9,6 +9,7 @@ import Users from "./pages/Users.jsx";
 import Identity from "./pages/Identity.jsx";
 import InstallPrompt from "./InstallPrompt.jsx";
 import UpdatePrompt from "./UpdatePrompt.jsx";
+import StageBanner from "./StageBanner.jsx";
 import { onMe, signOutMe } from "./cloud.js";
 import "./styles.css";
 import { useT } from "./i18n.js";
@@ -49,5 +50,6 @@ function Root() {
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <Root />
+    <StageBanner />
   </StrictMode>
 );
