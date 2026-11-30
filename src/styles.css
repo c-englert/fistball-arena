@@ -1136,6 +1136,11 @@ body.sumula-full .sidebar, body.sumula-full .sb-scrim, body.sumula-full .appbar 
 .fr-table th, .fr-table td { border: 1px solid var(--line, #d6d9e0); padding: 4px 8px; text-align: left; vertical-align: top; }
 .fr-table th { background: var(--bg-2, #eceef3); font-weight: 700; }
 .fr-table .fr-num { text-align: right; white-space: nowrap; }
+/* Column titles may wrap so wide tables (e.g. the MDP team table) stay inside the page. */
+.fr-table th.fr-num { white-space: normal; }
+.fr-compact { font-size: 11px; line-height: 1.3; }
+.fr-compact th, .fr-compact td { padding: 3px 4px; }
+.fr-compact th { overflow-wrap: break-word; hyphens: auto; }
 .fr-rank-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .fr-rank { min-width: 220px; }
 .fr-foot { font-size: 12px; opacity: .75; }
