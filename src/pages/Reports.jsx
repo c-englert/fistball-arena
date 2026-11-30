@@ -228,7 +228,7 @@ function Block({ b }) {
     <table className="fr-table fr-kv">{b.title && <thead><tr><th colSpan={2} className="fr-kv-title">{b.title}</th></tr></thead>}<tbody>{b.rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody></table>
   );
   if (b.type === "table") return (
-    <table className="fr-table fr-wide">
+    <table className={`fr-table fr-wide${b.compact ? " fr-compact" : ""}`}>
       <thead><tr>{b.head.map((h, i) => <th key={i} className={b.num?.includes(i) ? "fr-num" : ""}>{h}</th>)}</tr></thead>
       <tbody>
         {b.rows.map((r, ri) => <tr key={ri}>{r.map((c, i) => <td key={i} className={b.num?.includes(i) ? "fr-num" : ""}><Cell c={c} /></td>)}</tr>)}

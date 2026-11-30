@@ -4,7 +4,7 @@
 // model: { title, eventName, lines: [string], eventLogo, promoters: [dataUrl],
 //          sections: [{ heading, newPage?, blocks: [...] }] }
 // blocks: { type: "p", text, small? } · { type: "h3", text } · { type: "kv", title?, rows: [[k, v]] }
-//         { type: "table", head: [..], rows: [[cell]], total?: [cell], num: [colIdx] }
+//         { type: "table", head: [..], rows: [[cell]], total?: [cell], num: [colIdx], compact?: true (smaller font, for wide tables) }
 //         { type: "ranks", items: [{ title, rows: [{ pos, team, logo }] }] } · { type: "image", src }
 // cell: string | { text, logo }
 
@@ -60,16 +60,17 @@ export async function buildFinalReportDocx(model) {
   const margins = { top: 70, bottom: 70, left: 110, right: 110 };
 
   const para = (children, o = {}) => new Paragraph({ children, spacing: { after: 120, line: 276 }, ...o });
-  const cellOf = (c, { head, bold, right, fill } = {}) => {
+  const compactMargins = { top: 50, bottom: 50, left: 50, right: 50 };
+  const cellOf = (c, { head, bold, right, fill, compact } = {}) => {
     const text = typeof c === "object" && c ? c.text : c;
     const logo = typeof c === "object" && c?.logo ? img(c.logo, 18, 18) : null;
     return new TableCell({
       verticalAlign: VerticalAlign.CENTER,
       shading: head ? { type: ShadingType.CLEAR, fill: NAVY, color: "auto" } : fill ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
-      margins,
+      margins: compact ? compactMargins : margins,
       children: [new Paragraph({
         alignment: right ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        children: [...(logo ? [logo, run("  ")] : []), run(text, { bold: head || bold, color: head ? "FFFFFF" : undefined, size: 20 })],
+        children: [...(logo ? [logo, run("  ")] : []), run(text, { bold: head || bold, color: head ? "FFFFFF" : undefined, size: compact ? 16 : 20 })],
       })],
     });
   };
@@ -77,9 +78,9 @@ export async function buildFinalReportDocx(model) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: gridBorders,
     rows: [
-      new TableRow({ tableHeader: true, children: b.head.map((h, i) => cellOf(h, { head: true, right: b.num?.includes(i) })) }),
-      ...b.rows.map((r, ri) => new TableRow({ cantSplit: true, children: r.map((c, i) => cellOf(c, { right: b.num?.includes(i), fill: ri % 2 ? "F7F9FC" : undefined })) })),
-      ...(b.total ? [new TableRow({ children: b.total.map((c, i) => cellOf(c, { bold: true, right: b.num?.includes(i), fill: LIGHT })) })] : []),
+      new TableRow({ tableHeader: true, children: b.head.map((h, i) => cellOf(h, { head: true, right: b.num?.includes(i), compact: b.compact })) }),
+      ...b.rows.map((r, ri) => new TableRow({ cantSplit: true, children: r.map((c, i) => cellOf(c, { right: b.num?.includes(i), fill: ri % 2 ? "F7F9FC" : undefined, compact: b.compact })) })),
+      ...(b.total ? [new TableRow({ children: b.total.map((c, i) => cellOf(c, { bold: true, right: b.num?.includes(i), fill: LIGHT, compact: b.compact })) })] : []),
     ],
   });
   const kv = (b) => new Table({
