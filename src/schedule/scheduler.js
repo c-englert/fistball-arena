@@ -5,7 +5,7 @@
 // Soft constraint: avoid a team playing back-to-back consecutive slots (rest).
 // Group stage is placed before knockout; knockout respects dependency order.
 
-const KO_RANK = { qf: 0, sf: 1, bronze: 2, final: 3 };
+const KO_RANK = { pre: -1, qf: 0, sf: 1, bronze: 2, final: 3 };
 
 // Phases a day can be limited to (Courts & schedule → per day). A day with no
 // phases ticked takes any game.
@@ -19,7 +19,8 @@ export function phaseOf(f) {
   if (/gold|^final/i.test(r)) return "final";
   if (/bronze/i.test(r)) return "bronze";
   if (/semi/i.test(r)) return "sf";
-  if (/quarter|play-?off/i.test(r)) return "qf";
+  // Rounds before the quarterfinals count as the quarterfinal phase for day limits.
+  if (/quarter|play-?off|intermediate|round of 16/i.test(r)) return "qf";
   return "placement";
 }
 
