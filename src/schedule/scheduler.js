@@ -5,7 +5,7 @@
 // Soft constraint: avoid a team playing back-to-back consecutive slots (rest).
 // Group stage is placed before knockout; knockout respects dependency order.
 
-const KO_RANK = { pre: -1, qf: 0, sf: 1, bronze: 2, final: 3 };
+import { roundRank } from "./format.js";
 
 // Phases a day can be limited to (Courts & schedule → per day). A day with no
 // phases ticked takes any game.
@@ -72,9 +72,21 @@ function orderFixtures(fixtures) {
   const group = fixtures.filter((f) => f.phase === "group");
   const ko = fixtures.filter((f) => f.phase === "ko");
   group.sort((a, b) => (a.groupRoundIndex - b.groupRoundIndex) || (a.seq - b.seq));
-  ko.sort((a, b) => ((KO_RANK[a.koStage] ?? 9) - (KO_RANK[b.koStage] ?? 9)) ||
+  ko.sort((a, b) => (roundRank(a.round) - roundRank(b.round)) ||
     String(a.category).localeCompare(b.category) || (a.koIndex - b.koIndex));
-  return [...group, ...ko];
+  // Keep that order, but never put a game before a game it depends on
+  // (e.g. a hand-built bracket where a placement game takes a semifinal loser).
+  const ids = new Set(ko.map((f) => f.id));
+  const done = new Set();
+  const out = [];
+  const left = [...ko];
+  while (left.length) {
+    let i = left.findIndex((f) => (f.deps || []).every((d) => done.has(d) || !ids.has(d)));
+    if (i === -1) i = 0; // circular reference: keep the rank order
+    const [f] = left.splice(i, 1);
+    done.add(f.id); out.push(f);
+  }
+  return [...group, ...out];
 }
 
 // occupied: games already published that must stay where they are

@@ -5,7 +5,7 @@ import {
   subscribeLogos, addLogo, deleteLogo, subscribeTeamLogos, setTeamLogo, saveBranding, updateEventDetails, updateEventFields, publishGames, resetScores, saveScoringRules, subscribeGames, regroupGames,
 } from "../cloud.js";
 import { TYPES, COMMON_AGES, expandBuilder, buildColumns, sexWord } from "../categories.js";
-import { assignGroups, describeGroupFormat, groupKoFor, groupSlotOptions, matchWarnings, QUALIFIER_OPTIONS, describeFormat, formatMatches, formatWarnings, slotOptions, parseSlot, slotValue, normalizeOverride, ROUND_OPTIONS } from "../schedule/format.js";
+import { assignGroups, describeGroupFormat, groupKoFor, groupSlotOptions, matchWarnings, QUALIFIER_OPTIONS, describeFormat, formatMatches, formatWarnings, slotOptions, parseSlot, slotValue, normalizeOverride, ROUND_OPTIONS, byRoundRank } from "../schedule/format.js";
 import SlotsEditor from "../schedule/SlotsEditor.jsx";
 import { generateSchedule } from "../schedule/generator.js";
 import { eventToConfig } from "../schedule/eventToConfig.js";
@@ -966,7 +966,7 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
               </div>
             ))}
             <div className="brk-edit-list">
-              {matches.map((m) => (
+              {[...matches].sort(byRoundRank).map((m) => (
                 <div className="brk-edit-row" key={m.id}>
                   {m.added && !archived
                     ? <select className="brk-erd-sel" value={m.round} onChange={(e) => onRound(m.id, e.target.value)}>
