@@ -94,7 +94,7 @@ function labelOf(src) {
 }
 
 // Rounds offered when adding a custom match.
-export const ROUND_OPTIONS = ["Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Semifinal 1", "Semifinal 2", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 3-5", "Bronze medal match", "Gold medal match"];
+export const ROUND_OPTIONS = ["Intermediate Round", "Round of 16", "Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Semifinal 1", "Semifinal 2", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 3-5", "Bronze medal match", "Gold medal match"];
 
 // Quarterfinal losers ranked by their group-stage record (points, set and
 // point difference) — e.g. Pan-American Games: the 2 best play for 5th, the 2
@@ -102,7 +102,23 @@ export const ROUND_OPTIONS = ["Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 
 const QF_IDS = ["ko:qf1", "ko:qf2", "ko:qf3", "ko:qf4"];
 export const rankedLoserLabel = (rank) => `QF loser ranked ${seed(rank)}`;
 const RL = (rank) => ({ label: rankedLoserLabel(rank), src: { type: "rankedLoser", deps: QF_IDS, rank } });
-const STAGE_OF = (round) => /gold/i.test(round) ? "final" : /semi/i.test(round) ? "sf" : /quarter|play-off/i.test(round) ? "qf" : "bronze";
+// Order of knockout rounds, first to last: Intermediate Round, Round of 16,
+// quarterfinals, semifinals, placement games (5th place and below), bronze
+// (incl. "Placement 3-x") and gold. Used to list the bracket and to schedule it.
+export function roundRank(round) {
+  const r = String(round || "").toLowerCase();
+  if (/intermediate|zwischenrunde/.test(r)) return 0;
+  if (/round of 16|achtelfinal|octavos|oitavas/.test(r)) return 1;
+  if (/quarter|play-?off|viertelfinal/.test(r)) return 2;
+  if (/semi|halbfinal/.test(r)) return 3;
+  if (/gold|^\s*finale?\s*$/.test(r)) return 6;
+  if (/bronze|placement\s*[34]\b|3rd/.test(r)) return 5;
+  return 4; // placement games and anything else
+}
+export const byRoundRank = (a, b) => roundRank(a.round) - roundRank(b.round);
+
+// "pre": rounds played before the quarterfinals (Intermediate Round, Round of 16).
+const STAGE_OF = (round) => /gold/i.test(round) ? "final" : /semi/i.test(round) ? "sf" : /quarter|play-off/i.test(round) ? "qf" : /intermediate|round of 16/i.test(round) ? "pre" : "bronze";
 
 // Override may be a legacy flat map (matchId -> {a,b}) or the richer shape
 // { edits:{matchId:{a,b}}, removed:[matchId], added:[{id,round,a,b}] }.
@@ -182,6 +198,7 @@ export function describeFormat(teamCount, override, opts = {}) {
     if (!r) { r = { round: m.round, matches: [] }; rounds.push(r); }
     r.matches.push(`${m.a.label} × ${m.b.label}`);
   }
+  rounds.sort(byRoundRank);
   return { teamCount, qrGames, rounds, total: qrGames + ko.length, double, knockout };
 }
 
@@ -380,6 +397,7 @@ export function describeGroupFormat(groups, { double = false, knockout = true, q
     if (!r) { r = { round: m.round, matches: [] }; rounds.push(r); }
     r.matches.push(`${m.a.label} × ${m.b.label}`);
   }
+  rounds.sort(byRoundRank);
   const groupGames = per.reduce((s, g) => s + g.games, 0);
   return { groups: per, qualifiers: Q, rounds, koSupported: !knockout || !!ko, total: groupGames + (ko || []).length, double, knockout };
 }

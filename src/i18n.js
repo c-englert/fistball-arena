@@ -240,9 +240,9 @@ const D = {
 };
 
 const ROUND = {
-  es: { qr: "Fase de clasificación", sf: "Semifinal", qf: "Cuartos de final", bronze: "Partido por el bronce", gold: "Partido por el oro", final: "Final", place: "Puestos", group: "Grupo" },
-  de: { qr: "Vorrunde", sf: "Halbfinale", qf: "Viertelfinale", bronze: "Spiel um Bronze", gold: "Spiel um Gold", final: "Finale", place: "Platz", group: "Gruppe" },
-  pt: { qr: "Fase de classificação", sf: "Semifinal", qf: "Quartas de final", bronze: "Disputa do bronze", gold: "Disputa do ouro", final: "Final", place: "Colocação", group: "Grupo" },
+  es: { qr: "Fase de clasificación", ir: "Ronda intermedia", r16: "Octavos de final", sf: "Semifinal", qf: "Cuartos de final", bronze: "Partido por el bronce", gold: "Partido por el oro", final: "Final", place: "Puestos", group: "Grupo" },
+  de: { qr: "Vorrunde", ir: "Zwischenrunde", r16: "Achtelfinale", sf: "Halbfinale", qf: "Viertelfinale", bronze: "Spiel um Bronze", gold: "Spiel um Gold", final: "Finale", place: "Platz", group: "Gruppe" },
+  pt: { qr: "Fase de classificação", ir: "Fase intermediária", r16: "Oitavas de final", sf: "Semifinal", qf: "Quartas de final", bronze: "Disputa do bronze", gold: "Disputa do ouro", final: "Final", place: "Colocação", group: "Grupo" },
 };
 
 const fill = (s, v) => (v ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)) : s);
@@ -261,6 +261,8 @@ export function tRound(lang, round) {
   if (!R || !s) return s;
   let m;
   if (/^\s*(qualification round|preliminary round)\s*$/i.test(s)) return R.qr;
+  if ((m = s.match(/^\s*intermediate round\s*(\d*)\s*$/i))) return `${R.ir}${m[1] ? " " + m[1] : ""}`;
+  if ((m = s.match(/^\s*round of 16\s*(\d*)\s*$/i))) return `${R.r16}${m[1] ? " " + m[1] : ""}`;
   if ((m = s.match(/^\s*semi-?finals?\s*(\d*)\s*$/i))) return `${R.sf}${m[1] ? " " + m[1] : ""}`;
   if ((m = s.match(/^\s*quarter-?finals?\s*(\d*)\s*$/i))) return `${R.qf}${m[1] ? " " + m[1] : ""}`;
   if (/^\s*bronze medal match\s*$/i.test(s)) return R.bronze;
