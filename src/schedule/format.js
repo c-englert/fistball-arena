@@ -86,11 +86,13 @@ const KO = {
 
 export function hasFormat(teamCount) { return !!KO[teamCount]; }
 
-function labelOf(src) {
+// `names` maps "ko:<id>" -> round name for matches added in the editor
+// (their ids are generated, so NAME can't describe them).
+function labelOf(src, names) {
   if (!src) return "?";
   if (src.type === "seed") return src.group ? `${seed(src.rank)} Group ${src.group}` : seed(src.rank);
   if (src.type === "rankedLoser") return rankedLoserLabel(src.rank);
-  return `${src.type === "winner" ? "Winner" : "Loser"} ${nameOf(src.dep)}`;
+  return `${src.type === "winner" ? "Winner" : "Loser"} ${(names && names[src.dep]) || nameOf(src.dep)}`;
 }
 
 // Rounds offered when adding a custom match.
@@ -140,17 +142,61 @@ export function koFor(teamCount, override) {
 // Preset matches + a per-category override (edits / removed / added).
 function applyOverride(preset, override) {
   const ov = normalizeOverride(override);
+  const rounds = numberRounds(ov.added || []);
+  const names = Object.fromEntries((ov.added || []).map((m, i) => [`ko:${m.id}`, rounds[i]]));
   const base = preset
     .filter((m) => !ov.removed.includes(m.id))
     .map((m) => {
       const o = ov.edits[m.id] || {};
-      const a = o.a ? { src: o.a, label: labelOf(o.a) } : { src: m.a.src, label: m.a.label };
-      const b = o.b ? { src: o.b, label: labelOf(o.b) } : { src: m.b.src, label: m.b.label };
+      const a = o.a ? { src: o.a, label: labelOf(o.a, names) } : { src: m.a.src, label: m.a.label };
+      const b = o.b ? { src: o.b, label: labelOf(o.b, names) } : { src: m.b.src, label: m.b.label };
       return mk(m.id, m.stage, m.idx, m.round, a, b, false);
     });
   const added = (ov.added || []).map((m, i) =>
-    mk(m.id, STAGE_OF(m.round || ""), 20 + i, m.round || "Placement", { src: m.a, label: labelOf(m.a) }, { src: m.b, label: labelOf(m.b) }, true));
+    ({ ...mk(m.id, STAGE_OF(rounds[i]), 20 + i, rounds[i], { src: m.a, label: labelOf(m.a, names) }, { src: m.b, label: labelOf(m.b, names) }, true), baseRound: m.round || "Placement" }));
   return [...base, ...added];
+}
+
+// Rounds that can be added more than once get a number when there are several
+// (Intermediate Round 1, 2, 3…; Round of 16 1…8), in the order they were added.
+const NUMBERED = ["Intermediate Round", "Round of 16"];
+function numberRounds(added) {
+  const total = {}, seen = {};
+  for (const m of added) if (NUMBERED.includes(m.round)) total[m.round] = (total[m.round] || 0) + 1;
+  return added.map((m) => {
+    const r = m.round || "Placement";
+    if (!(total[r] > 1)) return r;
+    seen[r] = (seen[r] || 0) + 1;
+    return `${r} ${seen[r]}`;
+  });
+}
+
+// Matches that (directly or through others) take a team from `matchId`; a slot
+// of `matchId` must not point to any of them, or the bracket would loop.
+function dependents(ko, matchId) {
+  const out = new Set([matchId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const m of ko) if (!out.has(m.id) && m.deps.some((d) => out.has(d.replace("ko:", "")))) { out.add(m.id); grew = true; }
+  }
+  return out;
+}
+// A match can feed another one in the same round or a later one, never an
+// earlier one (no "Winner Semifinal" in an Intermediate Round).
+const feedsInto = (from, to) => !to || roundRank(from.round) <= roundRank(to.round);
+// Winner/loser choices from matches added in the editor (e.g. Intermediate
+// Round 1, 2…), for any slot that doesn't feed them.
+function addedOptions(ko, matchId) {
+  const blocked = dependents(ko, matchId);
+  const target = ko.find((m) => m.id === matchId);
+  const opts = [];
+  for (const m of ko) {
+    if (!m.added || blocked.has(m.id) || !feedsInto(m, target)) continue;
+    opts.push({ value: `winner:ko:${m.id}`, label: `Winner · ${m.round}` });
+    opts.push({ value: `loser:ko:${m.id}`, label: `Loser · ${m.round}` });
+  }
+  return opts;
 }
 
 // Options for a slot: every seed, plus winner/loser of any preset match that
@@ -159,16 +205,19 @@ export function slotOptions(teamCount, matchId, override) {
   const base = KO[teamCount] ? KO[teamCount]() : [];
   const ov = normalizeOverride(override);
   const idx = base.findIndex((m) => m.id === matchId); // -1 for an added match
+  const ko = koFor(teamCount, override);
+  const blocked = dependents(ko, matchId);
   const opts = [];
   for (let r = 1; r <= teamCount; r++) opts.push({ value: `seed:${r}`, label: `${seed(r)} place` });
+  const target = ko.find((m) => m.id === matchId);
   base.forEach((m, i) => {
-    if (ov.removed.includes(m.id)) return;
+    if (ov.removed.includes(m.id) || blocked.has(m.id) || (target?.added && !feedsInto(m, target))) return;
     if (idx === -1 || i < idx) {
       opts.push({ value: `winner:ko:${m.id}`, label: `Winner · ${m.round}` });
       opts.push({ value: `loser:ko:${m.id}`, label: `Loser · ${m.round}` });
     }
   });
-  return opts;
+  return [...opts, ...addedOptions(ko, matchId)];
 }
 export function parseSlot(value) {
   if (value.startsWith("gseed:")) { const [, group, rank] = value.split(":"); return { type: "seed", group, rank: Number(rank) }; }
@@ -212,10 +261,11 @@ export function formatWarnings(teamCount, override) {
 }
 export function matchWarnings(ko) {
   const ids = new Set(ko.map((m) => `ko:${m.id}`));
+  const names = Object.fromEntries(ko.filter((m) => m.added).map((m) => [`ko:${m.id}`, m.round]));
   const out = [];
   for (const m of ko) {
     for (const s of [m.a.src, m.b.src]) {
-      if (s && s.type !== "seed" && srcDeps(s).some((d) => !ids.has(d))) out.push(`${m.round}: “${labelOf(s)}” — that match was removed.`);
+      if (s && s.type !== "seed" && srcDeps(s).some((d) => !ids.has(d))) out.push(`${m.round}: “${labelOf(s, names)}” — that match was removed.`);
     }
   }
   return out;
@@ -378,12 +428,13 @@ export function groupSlotOptions(groups, ko, matchId) {
   for (const g of groups) for (let r = 1; r <= g.teams.length; r++) opts.push({ value: `gseed:${g.label}:${r}`, label: `${seed(r)} Group ${g.label}` });
   if (ko.some((m) => m.id === "qf1") && ko.some((m) => m.id === "qf4")) for (let r = 1; r <= 4; r++) opts.push({ value: `rloser:${r}`, label: rankedLoserLabel(r) });
   const idx = ko.findIndex((m) => m.id === matchId);
+  const blocked = dependents(ko, matchId);
   ko.forEach((m, i) => {
-    if (m.added || (idx !== -1 && i >= idx && !ko[idx].added)) return;
+    if (m.added || blocked.has(m.id) || (idx !== -1 && i >= idx && !ko[idx].added) || (ko[idx]?.added && !feedsInto(m, ko[idx]))) return;
     opts.push({ value: `winner:ko:${m.id}`, label: `Winner · ${m.round}` });
     opts.push({ value: `loser:ko:${m.id}`, label: `Loser · ${m.round}` });
   });
-  return opts;
+  return [...opts, ...addedOptions(ko, matchId)];
 }
 
 // Summary for the Format step: games per group, knockout rounds and total.

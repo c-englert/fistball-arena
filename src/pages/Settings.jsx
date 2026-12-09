@@ -945,7 +945,12 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
     if (archived) return <span className="brk-slot-ro">{slot.label}</span>;
     return (
       <select className="brk-slot" value={slotValue(slot.src)} onChange={(e) => onSlot(m.id, side, e.target.value, m.added)}>
-        {optionsFor(m).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {(() => {
+          // Keep a saved choice visible even if it's no longer offered.
+          const opts = optionsFor(m), cur = slotValue(slot.src);
+          return (opts.some((o) => o.value === cur) ? opts : [{ value: cur, label: slot.label }, ...opts])
+            .map((o) => <option key={o.value} value={o.value}>{o.label}</option>);
+        })()}
       </select>
     );
   };
@@ -969,8 +974,8 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
               {[...matches].sort(byRoundRank).map((m) => (
                 <div className="brk-edit-row" key={m.id}>
                   {m.added && !archived
-                    ? <select className="brk-erd-sel" value={m.round} onChange={(e) => onRound(m.id, e.target.value)}>
-                        {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r)}</option>)}
+                    ? <select className="brk-erd-sel" value={m.baseRound || m.round} onChange={(e) => onRound(m.id, e.target.value)}>
+                        {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r === m.baseRound ? m.round : r)}</option>)}
                       </select>
                     : <span className="brk-erd">{tRound(lang, m.round)}</span>}
                   <Slot m={m} side="a" /><span className="brk-x">×</span><Slot m={m} side="b" />

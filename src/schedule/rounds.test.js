@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROUND_OPTIONS, formatMatches, roundRank, byRoundRank, buildFormat } from "./format.js";
+import { ROUND_OPTIONS, formatMatches, roundRank, byRoundRank, buildFormat, koFor, slotOptions } from "./format.js";
 import { phaseOf, allocate } from "./scheduler.js";
 import { tRound } from "../i18n.js";
 
@@ -14,8 +14,8 @@ test("Intermediate Round and Round of 16 can be picked for an added match", () =
 test("added Intermediate Round / Round of 16 matches are scheduled before the quarterfinals", () => {
   for (const round of ["Intermediate Round", "Round of 16"]) {
     const m = formatMatches(8, added(round)).find((x) => x.id === "x1");
-    assert.equal(m.stage, "pre", round);
-    assert.equal(phaseOf({ round }), "qf", round);
+  assert.equal(m.stage, "pre", round);
+  assert.equal(phaseOf({ round }), "qf", round);
   }
 });
 
@@ -55,4 +55,29 @@ test("the schedule follows the round order, added rounds included", () => {
   // A game is never scheduled before a game it depends on.
   const at = new Map(placed.map((p) => [p.fixture.id, p.global]));
   for (const p of placed) for (const d of p.fixture.deps || []) if (at.has(d)) assert.ok(at.get(d) < p.global, `${p.fixture.id} after ${d}`);
+});
+
+const ov = { edits: { qf1: { b: { type: "winner", dep: "ko:x1" } } }, removed: [], added: [
+  { id: "x1", round: "Intermediate Round", a: { type: "seed", rank: 5 }, b: { type: "seed", rank: 8 } },
+  { id: "x2", round: "Intermediate Round", a: { type: "seed", rank: 6 }, b: { type: "seed", rank: 7 } },
+  { id: "x3", round: "Round of 16", a: { type: "loser", dep: "ko:x1" }, b: { type: "seed", rank: 1 } },
+] };
+const ko = koFor(8, ov);
+const byId = (id) => ko.find((m) => m.id === id);
+const values = (id) => slotOptions(8, id, ov).map((o) => o.value);
+
+test("added matches: numbers repeated rounds and names them in labels", () => {
+  assert.equal(byId("x1").round, "Intermediate Round 1");
+  assert.equal(byId("x2").round, "Intermediate Round 2");
+  assert.equal(byId("x3").round, "Round of 16"); // only one: no number
+  assert.equal(byId("x1").baseRound, "Intermediate Round");
+  assert.equal(byId("qf1").b.label, "Winner Intermediate Round 1");
+  assert.equal(byId("x3").a.label, "Loser Intermediate Round 1");
+});
+test("added matches: offers winners/losers of added matches, without loops or later rounds", () => {
+  assert.ok(values("qf1").includes("winner:ko:x2"));
+  assert.ok(values("qf1").includes("loser:ko:x1"));
+  assert.ok(!values("x1").includes("winner:ko:x3")); // x3 takes the loser of x1
+  assert.ok(!values("x1").includes("winner:ko:qf1")); // qf1 takes the winner of x1
+  assert.ok(!values("x2").includes("winner:ko:sf1")); // later round
 });
