@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ROUND_OPTIONS, formatMatches, roundRank, byRoundRank, buildFormat, koFor, slotOptions } from "./format.js";
+import { ROUND_OPTIONS, formatMatches, roundRank, byRoundRank, buildFormat, koFor, slotOptions, byBracketOrder } from "./format.js";
 import { phaseOf, allocate } from "./scheduler.js";
 import { tRound } from "../i18n.js";
 
@@ -80,4 +80,38 @@ test("added matches: offers winners/losers of added matches, without loops or la
   assert.ok(!values("x1").includes("winner:ko:x3")); // x3 takes the loser of x1
   assert.ok(!values("x1").includes("winner:ko:qf1")); // qf1 takes the winner of x1
   assert.ok(!values("x2").includes("winner:ko:sf1")); // later round
+});
+
+test("Placement 15-16, typed round names and dragged order", () => {
+  assert.ok(ROUND_OPTIONS.includes("Placement 15-16"));
+  const mkAdd = (id, round) => ({ id, round, a: { type: "seed", rank: 5 }, b: { type: "seed", rank: 6 } });
+  const ov = { added: [mkAdd("x1", "Repechage"), mkAdd("x2", "Repechage"), mkAdd("x3", "Placement 15-16")] };
+  const ko = formatMatches(8, ov);
+  const byId = Object.fromEntries(ko.map((m) => [m.id, m]));
+  assert.equal(byId.x1.round, "Repechage 1"); // typed names are numbered too
+  assert.equal(byId.x2.round, "Repechage 2");
+  assert.equal(byId.x3.round, "Placement 15-16");
+  assert.equal(tRound("pt", "Placement 15-16"), "Colocação 15–16");
+
+  // Drag both Repechage games right after the quarterfinals, x2 first.
+  const ids = [...ko].sort(byBracketOrder).map((m) => m.id).filter((id) => id !== "x1" && id !== "x2");
+  ids.splice(ids.indexOf("qf2") + 1, 0, "x2", "x1");
+  const ko2 = formatMatches(8, { ...ov, order: ids });
+  const list = [...ko2].sort(byBracketOrder).map((m) => m.id);
+  assert.deepEqual(list.slice(list.indexOf("qf2"), list.indexOf("qf2") + 4), ["qf2", "x2", "x1", "sf1"]);
+  // Not dragged yet, a typed round sits at the end.
+  assert.equal([...ko].sort(byBracketOrder).at(-1).id, "x2");
+
+  // A known round dragged above an earlier one snaps back to its round.
+  const ids3 = list.filter((id) => id !== "sf1"); ids3.unshift("sf1");
+  const list3 = [...formatMatches(8, { ...ov, order: ids3 })].sort(byBracketOrder).map((m) => m.id);
+  assert.ok(list3.indexOf("sf1") > list3.indexOf("qf2"));
+
+  // The schedule follows the dragged order.
+  const { fixtures } = buildFormat(["A", "B", "C", "D", "E", "F", "G", "H"], { category: "M", override: { ...ov, order: ids } });
+  const days = [{ date: "2026-12-10", start: "08:00", end: "23:59" }, { date: "2026-12-11", start: "08:00", end: "23:59" }];
+  const { placed } = allocate(fixtures, { courts: ["1"], days, gameMinutes: 30, breakMinutes: 0 });
+  const koIds = placed.filter((p) => p.fixture.phase === "ko").map((p) => p.fixture.id);
+  const i = koIds.indexOf("ko:qf2");
+  assert.deepEqual(koIds.slice(i, i + 3), ["ko:qf2", "ko:x2", "ko:x1"]);
 });

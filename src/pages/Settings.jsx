@@ -5,7 +5,7 @@ import {
   subscribeLogos, addLogo, deleteLogo, subscribeTeamLogos, setTeamLogo, saveBranding, updateEventDetails, updateEventFields, publishGames, resetScores, saveScoringRules, subscribeGames, regroupGames,
 } from "../cloud.js";
 import { TYPES, COMMON_AGES, expandBuilder, buildColumns, sexWord } from "../categories.js";
-import { assignGroups, describeGroupFormat, groupKoFor, groupSlotOptions, matchWarnings, QUALIFIER_OPTIONS, describeFormat, formatMatches, formatWarnings, slotOptions, parseSlot, slotValue, normalizeOverride, ROUND_OPTIONS, byRoundRank } from "../schedule/format.js";
+import { assignGroups, describeGroupFormat, groupKoFor, groupSlotOptions, matchWarnings, QUALIFIER_OPTIONS, describeFormat, formatMatches, formatWarnings, slotOptions, parseSlot, slotValue, normalizeOverride, ROUND_OPTIONS, byBracketOrder } from "../schedule/format.js";
 import SlotsEditor from "../schedule/SlotsEditor.jsx";
 import { generateSchedule } from "../schedule/generator.js";
 import { eventToConfig } from "../schedule/eventToConfig.js";
@@ -89,7 +89,7 @@ export default function Settings({ me }) {
   const mutateOv = (cat, fn) => edit((d) => {
     const fo = { ...(d.formatOverrides || {}) };
     const cur = normalizeOverride(fo[cat]);
-    const ov = { edits: { ...cur.edits }, removed: [...cur.removed], added: cur.added.map((m) => ({ ...m })) };
+    const ov = { edits: { ...cur.edits }, removed: [...cur.removed], added: cur.added.map((m) => ({ ...m })), ...(cur.order ? { order: [...cur.order] } : {}) };
     fn(ov);
     fo[cat] = ov;
     return { ...d, formatOverrides: fo };
@@ -100,6 +100,8 @@ export default function Settings({ me }) {
     else ov.edits[matchId] = { ...(ov.edits[matchId] || {}), [slot]: src };
   });
   const setRound = (cat, matchId, round) => mutateOv(cat, (ov) => { const m = ov.added.find((x) => x.id === matchId); if (m) m.round = round; });
+  // Drag-and-drop in the bracket editor: the new order of all match ids.
+  const setOrder = (cat, ids) => mutateOv(cat, (ov) => { ov.order = ids; });
   const addMatch = (cat) => mutateOv(cat, (ov) => ov.added.push((Number(details.formatVariants?.[cat]?.groups) || 1) > 1
     ? { id: `x${Date.now()}`, round: "Placement 9-10", a: { type: "seed", group: "A", rank: 5 }, b: { type: "seed", group: "B", rank: 5 } }
     : { id: `x${Date.now()}`, round: "Placement 5-6", a: { type: "seed", rank: 5 }, b: { type: "seed", rank: 6 } }));
@@ -849,6 +851,7 @@ export default function Settings({ me }) {
           override={details.formatOverrides?.[previewCats[bracketIdx]]}
           onSlot={(matchId, slot, value, isAdded) => setSlot(previewCats[bracketIdx], matchId, slot, value, isAdded)}
           onRound={(matchId, round) => setRound(previewCats[bracketIdx], matchId, round)}
+          onOrder={(ids) => setOrder(previewCats[bracketIdx], ids)}
           onAdd={() => addMatch(previewCats[bracketIdx])}
           onRemove={(matchId, isAdded) => removeMatch(previewCats[bracketIdx], matchId, isAdded)}
           onReset={() => resetFormat(previewCats[bracketIdx])}
@@ -929,7 +932,25 @@ function BroadcastLinks({ eventId, games }) {
   );
 }
 
-function BracketModal({ category, teams, groups, variant, override, onSlot, onRound, onAdd, onRemove, onReset, archived, idx, total, onClose, onNext }) {
+// Round name of an added match: pick from the list or type any name. Saved
+// when leaving the field (or on Enter / picking a suggestion), so the row
+// doesn't jump to its new place while typing.
+function RoundInput({ value, shown, lang, onCommit }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = (v) => { const r = String(v).trim(); if (r && r !== value) onCommit(r); else setDraft(value); };
+  return (
+    <span className="brk-erd-wrap">
+      <input className="brk-erd-sel" list="brk-round-options" value={draft} title={tRound(lang, shown)}
+        onChange={(e) => { setDraft(e.target.value); if (ROUND_OPTIONS.includes(e.target.value)) commit(e.target.value); }}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+      {shown !== value && /\d+$/.test(shown) && <span className="brk-erd-num">{shown.match(/\d+$/)[0]}</span>}
+    </span>
+  );
+}
+
+function BracketModal({ category, teams, groups, variant, override, onSlot, onRound, onOrder, onAdd, onRemove, onReset, archived, idx, total, onClose, onNext }) {
   const tr = useT();
   const [lang] = useLang();
   const n = teams.length;
@@ -940,6 +961,21 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
   const warnings = groups ? matchWarnings(matches) : formatWarnings(n, override);
   const optionsFor = (m) => (groups ? groupSlotOptions(groups, matches, m.id) : slotOptions(n, m.id, override));
   const last = idx + 1 >= total;
+  const sorted = [...matches].sort(byBracketOrder);
+  // Drag a row by its handle and drop it on another row to take its place.
+  // Rows stay grouped by round: a quarterfinal can't go above the
+  // Intermediate Round, but a round typed by hand goes where it's dropped.
+  const [dragId, setDragId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  const drop = (targetId) => {
+    const from = dragId;
+    setDragId(null); setOverId(null);
+    if (!from || from === targetId) return;
+    const ids = sorted.map((m) => m.id).filter((id) => id !== from);
+    const at = ids.indexOf(targetId) + (sorted.findIndex((m) => m.id === from) < sorted.findIndex((m) => m.id === targetId) ? 1 : 0);
+    ids.splice(at, 0, from);
+    onOrder(ids);
+  };
   const Slot = ({ m, side }) => {
     const slot = side === "a" ? m.a : m.b;
     if (archived) return <span className="brk-slot-ro">{slot.label}</span>;
@@ -971,12 +1007,21 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
               </div>
             ))}
             <div className="brk-edit-list">
-              {[...matches].sort(byRoundRank).map((m) => (
-                <div className="brk-edit-row" key={m.id}>
+              <datalist id="brk-round-options">
+                {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r)}</option>)}
+              </datalist>
+              {sorted.map((m) => (
+                <div key={m.id}
+                  className={`brk-edit-row${dragId === m.id ? " dragging" : ""}${overId === m.id && dragId && dragId !== m.id ? " drop-over" : ""}`}
+                  onDragOver={archived ? undefined : (e) => { if (dragId) { e.preventDefault(); setOverId(m.id); } }}
+                  onDrop={archived ? undefined : (e) => { e.preventDefault(); drop(m.id); }}>
+                  {!archived && (
+                    <span className="brk-drag" draggable title={tr("Drag to reorder")}
+                      onDragStart={(e) => { setDragId(m.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", m.id); }}
+                      onDragEnd={() => { setDragId(null); setOverId(null); }}>⠿</span>
+                  )}
                   {m.added && !archived
-                    ? <select className="brk-erd-sel" value={m.baseRound || m.round} onChange={(e) => onRound(m.id, e.target.value)}>
-                        {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r === m.baseRound ? m.round : r)}</option>)}
-                      </select>
+                    ? <RoundInput value={m.baseRound || m.round} shown={m.round} lang={lang} onCommit={(r) => onRound(m.id, r)} />
                     : <span className="brk-erd">{tRound(lang, m.round)}</span>}
                   <Slot m={m} side="a" /><span className="brk-x">×</span><Slot m={m} side="b" />
                   {!archived && <button className="brk-del" title={tr("Remove match")} onClick={() => onRemove(m.id, m.added)}>✕</button>}
@@ -993,7 +1038,7 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
             {warnings.length > 0 && (
               <div className="warn-box">{warnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}</div>
             )}
-            <p className="muted-sm">{tr("Remove a match with ✕, or add one. Placeholders (“Winner SF1”…) fill in automatically as games finish.")}</p>
+            <p className="muted-sm">{tr("Remove a match with ✕, or add one. Placeholders (“Winner SF1”…) fill in automatically as games finish.")} {tr("Type any round name, or drag a match by ⠿ to reorder it.")}</p>
           </>
         )}
         <div className="modal-actions">
