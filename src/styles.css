@@ -156,6 +156,10 @@ input, textarea, select { font-family: inherit; font-size: inherit; }
 .filter-bar + .filter-bar { padding-top: 0; }
 .filter-bar:last-of-type { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .filter-bar::-webkit-scrollbar { display: none; }
+/* Events list: on a narrow phone the view switch (Cards / Timeline / Table)
+   wraps to its own line instead of being squeezed and cut off. */
+.ev-filters { flex-wrap: wrap; overflow-x: visible; }
+.ev-filters .seg { flex: none; }
 .game-search { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; background: #fff; }
 .imp-active { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 2px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .imp-active input { margin-top: 2px; }
