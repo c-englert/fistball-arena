@@ -217,6 +217,14 @@ async function unmirrorMembership(eventId, email) {
   catch (_) { /* best-effort */ }
 }
 
+// Delete someone from the global people directory (the list in Users & access).
+// Access is revoked separately (removeMemberAt per event). If they sign in
+// again, onMe() re-adds them — the directory is just "everyone seen".
+export async function removePerson(email) {
+  const e = (email || "").toLowerCase().trim();
+  if (e) await deleteDoc(doc(db, "people", e));
+}
+
 /* ----------------- org admins (global, manageable — beyond the bootstrap list) ----------------- */
 export const BOOTSTRAP_ORG_ADMINS = ORG_ADMINS;
 export function subscribeOrgAdmins(cb) {
