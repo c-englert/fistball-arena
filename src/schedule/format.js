@@ -96,7 +96,7 @@ function labelOf(src, names) {
 }
 
 // Rounds offered when adding a custom match.
-export const ROUND_OPTIONS = ["Intermediate Round", "Round of 16", "Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Semifinal 1", "Semifinal 2", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 15-16", "Placement 3-5", "Bronze medal match", "Gold medal match"];
+export const ROUND_OPTIONS = ["Intermediate Round", "Round of 16", "Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Quarterfinals President's Cup", "Semifinal 1", "Semifinal 2", "President's Cup 9-12", "President's Cup 13-16", "Qualifikation P5", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 15-16", "Placement 3-5", "Bronze medal match", "Gold medal match"];
 
 // Quarterfinal losers ranked by their group-stage record (points, set and
 // point difference) — e.g. Pan-American Games: the 2 best play for 5th, the 2
@@ -115,6 +115,10 @@ export function roundRank(round) {
 // (e.g. "Repechage"), which then takes its place from where it was dragged.
 function knownRank(round) {
   const r = String(round || "").toLowerCase();
+  // President's Cup (places 9-16): its quarterfinals run with the quarterfinals,
+  // the rest (and the 5th-place qualifier) with the semifinals.
+  if (/president/.test(r)) return /quarter|quater/.test(r) ? 2 : 3;
+  if (/qualifikation\s*p\s*\d/.test(r)) return 3;
   if (/intermediate|zwischenrunde/.test(r)) return 0;
   if (/round of 16|achtelfinal|octavos|oitavas/.test(r)) return 1;
   if (/quarter|play-?off|viertelfinal/.test(r)) return 2;
@@ -147,7 +151,7 @@ function rankMatches(list, order) {
 }
 
 // "pre": rounds played before the quarterfinals (Intermediate Round, Round of 16).
-const STAGE_OF = (round) => /gold/i.test(round) ? "final" : /semi/i.test(round) ? "sf" : /quarter|play-off/i.test(round) ? "qf" : /intermediate|round of 16/i.test(round) ? "pre" : "bronze";
+const STAGE_OF = (round) => /president|qualifikation/i.test(round) ? "bronze" : /gold/i.test(round) ? "final" : /semi/i.test(round) ? "sf" : /quarter|play-off/i.test(round) ? "qf" : /intermediate|round of 16/i.test(round) ? "pre" : "bronze";
 
 // Override may be a legacy flat map (matchId -> {a,b}) or the richer shape
 // { edits:{matchId:{a,b}}, removed:[matchId], added:[{id,round,a,b}] }.
@@ -186,10 +190,9 @@ function applyOverride(preset, override) {
 
 // Rounds that can be added more than once get a number when there are several
 // (Intermediate Round 1, 2, 3…; Round of 16 1…8), in the order they were added.
-// A round name typed by hand (not in ROUND_OPTIONS, not ending in a number) is
-// numbered the same way.
-const NUMBERED = ["Intermediate Round", "Round of 16"];
-const numbered = (r) => NUMBERED.includes(r) || (r && !ROUND_OPTIONS.includes(r) && !/\d\s*$/.test(r));
+// Every round can repeat except the medal matches; a name already ending in a
+// number gets "(1)", "(2)"… ("President's Cup 9-12 (1)").
+const numbered = (r) => r && !/gold|bronze/i.test(r);
 function numberRounds(added) {
   const total = {}, seen = {};
   for (const m of added) if (numbered(m.round)) total[m.round] = (total[m.round] || 0) + 1;
@@ -197,7 +200,7 @@ function numberRounds(added) {
     const r = m.round || "Placement";
     if (!(total[r] > 1)) return r;
     seen[r] = (seen[r] || 0) + 1;
-    return `${r} ${seen[r]}`;
+    return /\d\s*$/.test(r) ? `${r} (${seen[r]})` : `${r} ${seen[r]}`;
   });
 }
 

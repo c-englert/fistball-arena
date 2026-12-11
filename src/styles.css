@@ -688,6 +688,7 @@ details.adv-tool[open] > summary { margin-bottom: 6px; }
 .brk-erd-sel { flex: 0 0 130px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12px; font-weight: 700; color: var(--brand); }
 .brk-erd-wrap { flex: 1 1 190px; max-width: 260px; display: inline-flex; align-items: center; gap: 4px; }
 .brk-erd-wrap .brk-erd-sel { flex: 1 1 auto; min-width: 0; width: 100%; }
+.brk-erd-list { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 4px 7px; font-size: 13px; cursor: pointer; color: var(--brand); }
 .brk-erd-num { font-size: 12px; font-weight: 800; color: var(--brand); }
 .brk-drag { cursor: grab; color: var(--muted, #888); font-size: 16px; line-height: 1; padding: 2px 2px; user-select: none; }
 .brk-drag:active { cursor: grabbing; }
