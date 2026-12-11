@@ -72,8 +72,12 @@ function orderFixtures(fixtures) {
   const group = fixtures.filter((f) => f.phase === "group");
   const ko = fixtures.filter((f) => f.phase === "ko");
   group.sort((a, b) => (a.groupRoundIndex - b.groupRoundIndex) || (a.seq - b.seq));
-  ko.sort((a, b) => (roundRank(a.round) - roundRank(b.round)) ||
-    String(a.category).localeCompare(b.category) || (a.koIndex - b.koIndex));
+  // Round first (koRank also places rounds typed by hand), then category, then
+  // the organiser's order within the bracket.
+  const rank = (f) => (f.koRank ?? roundRank(f.round));
+  const ord = (f) => (f.koOrder ?? f.koIndex);
+  ko.sort((a, b) => (rank(a) - rank(b)) ||
+    String(a.category).localeCompare(b.category) || (ord(a) - ord(b)));
   // Keep that order, but never put a game before a game it depends on
   // (e.g. a hand-built bracket where a placement game takes a semifinal loser).
   const ids = new Set(ko.map((f) => f.id));

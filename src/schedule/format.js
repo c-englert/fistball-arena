@@ -96,7 +96,7 @@ function labelOf(src, names) {
 }
 
 // Rounds offered when adding a custom match.
-export const ROUND_OPTIONS = ["Intermediate Round", "Round of 16", "Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Semifinal 1", "Semifinal 2", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 3-5", "Bronze medal match", "Gold medal match"];
+export const ROUND_OPTIONS = ["Intermediate Round", "Round of 16", "Quarterfinal 1", "Quarterfinal 2", "Quarterfinal 3", "Quarterfinal 4", "Semifinal 1", "Semifinal 2", "Placement 5-6", "Placement 7-8", "Placement 9-10", "Placement 11-12", "Placement 13-14", "Placement 15-16", "Placement 3-5", "Bronze medal match", "Gold medal match"];
 
 // Quarterfinal losers ranked by their group-stage record (points, set and
 // point difference) — e.g. Pan-American Games: the 2 best play for 5th, the 2
@@ -108,6 +108,12 @@ const RL = (rank) => ({ label: rankedLoserLabel(rank), src: { type: "rankedLoser
 // quarterfinals, semifinals, placement games (5th place and below), bronze
 // (incl. "Placement 3-x") and gold. Used to list the bracket and to schedule it.
 export function roundRank(round) {
+  const k = knownRank(round);
+  return k === null ? 4 : k; // placement games and anything else
+}
+// Rank of a round name we recognise, or null for a name typed by hand
+// (e.g. "Repechage"), which then takes its place from where it was dragged.
+function knownRank(round) {
   const r = String(round || "").toLowerCase();
   if (/intermediate|zwischenrunde/.test(r)) return 0;
   if (/round of 16|achtelfinal|octavos|oitavas/.test(r)) return 1;
@@ -115,9 +121,30 @@ export function roundRank(round) {
   if (/semi|halbfinal/.test(r)) return 3;
   if (/gold|^\s*finale?\s*$/.test(r)) return 6;
   if (/bronze|placement\s*[34]\b|3rd/.test(r)) return 5;
-  return 4; // placement games and anything else
+  if (/placement|platz|place|qualification/.test(r)) return 4;
+  return null;
 }
 export const byRoundRank = (a, b) => roundRank(a.round) - roundRank(b.round);
+// Bracket order: by round, then by the order the organiser dragged them into.
+export const byBracketOrder = (a, b) => (a.rank - b.rank) || (a.ord - b.ord);
+const rankOf = (m) => (m.rank ?? roundRank(m.round));
+
+// Give each match `rank` (its round's place, first to last) and `ord` (its
+// place in the organiser's order `order`, a list of match ids). A round name
+// typed by hand takes the rank of the match just above it.
+function rankMatches(list, order) {
+  const pos = (m, i) => { const k = order ? order.indexOf(m.id) : -1; return k === -1 ? 1000 + i : k; };
+  const seq = list.map((m, i) => ({ m, p: pos(m, i) })).sort((x, y) => x.p - y.p).map((x) => x.m);
+  let prev = 0;
+  const placed = new Set(order || []);
+  seq.forEach((m, i) => {
+    const k = knownRank(m.round);
+    // Not dragged yet: a hand-typed round waits at the end of the list.
+    m.rank = k !== null ? k : placed.has(m.id) ? prev : 6;
+    prev = m.rank; m.ord = i;
+  });
+  return list;
+}
 
 // "pre": rounds played before the quarterfinals (Intermediate Round, Round of 16).
 const STAGE_OF = (round) => /gold/i.test(round) ? "final" : /semi/i.test(round) ? "sf" : /quarter|play-off/i.test(round) ? "qf" : /intermediate|round of 16/i.test(round) ? "pre" : "bronze";
@@ -126,7 +153,7 @@ const STAGE_OF = (round) => /gold/i.test(round) ? "final" : /semi/i.test(round) 
 // { edits:{matchId:{a,b}}, removed:[matchId], added:[{id,round,a,b}] }.
 export function normalizeOverride(ov) {
   if (!ov) return { edits: {}, removed: [], added: [] };
-  if (ov.edits || ov.removed || ov.added) return { edits: ov.edits || {}, removed: ov.removed || [], added: ov.added || [] };
+  if (ov.edits || ov.removed || ov.added || ov.order) return { edits: ov.edits || {}, removed: ov.removed || [], added: ov.added || [], ...(ov.order ? { order: ov.order } : {}) };
   return { edits: ov, removed: [], added: [] };
 }
 const srcDeps = (s) => (!s || s.type === "seed" ? [] : s.type === "rankedLoser" ? s.deps || [] : [s.dep]);
@@ -154,15 +181,18 @@ function applyOverride(preset, override) {
     });
   const added = (ov.added || []).map((m, i) =>
     ({ ...mk(m.id, STAGE_OF(rounds[i]), 20 + i, rounds[i], { src: m.a, label: labelOf(m.a, names) }, { src: m.b, label: labelOf(m.b, names) }, true), baseRound: m.round || "Placement" }));
-  return [...base, ...added];
+  return rankMatches([...base, ...added], ov.order);
 }
 
 // Rounds that can be added more than once get a number when there are several
 // (Intermediate Round 1, 2, 3…; Round of 16 1…8), in the order they were added.
+// A round name typed by hand (not in ROUND_OPTIONS, not ending in a number) is
+// numbered the same way.
 const NUMBERED = ["Intermediate Round", "Round of 16"];
+const numbered = (r) => NUMBERED.includes(r) || (r && !ROUND_OPTIONS.includes(r) && !/\d\s*$/.test(r));
 function numberRounds(added) {
   const total = {}, seen = {};
-  for (const m of added) if (NUMBERED.includes(m.round)) total[m.round] = (total[m.round] || 0) + 1;
+  for (const m of added) if (numbered(m.round)) total[m.round] = (total[m.round] || 0) + 1;
   return added.map((m) => {
     const r = m.round || "Placement";
     if (!(total[r] > 1)) return r;
@@ -184,7 +214,7 @@ function dependents(ko, matchId) {
 }
 // A match can feed another one in the same round or a later one, never an
 // earlier one (no "Winner Semifinal" in an Intermediate Round).
-const feedsInto = (from, to) => !to || roundRank(from.round) <= roundRank(to.round);
+const feedsInto = (from, to) => !to || rankOf(from) <= rankOf(to);
 // Winner/loser choices from matches added in the editor (e.g. Intermediate
 // Round 1, 2…), for any slot that doesn't feed them.
 function addedOptions(ko, matchId) {
@@ -242,12 +272,11 @@ export function describeFormat(teamCount, override, opts = {}) {
   const qrGames = ((teamCount * (teamCount - 1)) / 2) * (double ? 2 : 1);
   const ko = knockout ? koFor(teamCount, override) : [];
   const rounds = [];
-  for (const m of ko) {
+  for (const m of [...ko].sort(byBracketOrder)) {
     let r = rounds.find((x) => x.round === m.round);
     if (!r) { r = { round: m.round, matches: [] }; rounds.push(r); }
     r.matches.push(`${m.a.label} × ${m.b.label}`);
   }
-  rounds.sort(byRoundRank);
   return { teamCount, qrGames, rounds, total: qrGames + ko.length, double, knockout };
 }
 
@@ -297,7 +326,7 @@ export function buildFormat(teams, { category, bestOf = 3, bestOfKo, override, d
     for (const m of koFor(n, override)) {
       fixtures.push({
         id: `ko:${m.id}`, category, bestOf: koBestOf,
-        round: m.round, phase: "ko", koStage: m.stage, koIndex: m.idx, seq: seq++,
+        round: m.round, phase: "ko", koStage: m.stage, koIndex: m.idx, koRank: m.rank, koOrder: m.ord, seq: seq++,
         teamA: m.a.label, teamB: m.b.label, srcA: m.a.src, srcB: m.b.src, deps: m.deps,
       });
     }
@@ -443,12 +472,11 @@ export function describeGroupFormat(groups, { double = false, knockout = true, q
   const Q = pickQualifiers(groups, qualifiers);
   const ko = knockout ? groupKoFor(groups, { qualifiers, placements, override }) : [];
   const rounds = [];
-  for (const m of ko || []) {
+  for (const m of [...(ko || [])].sort(byBracketOrder)) {
     let r = rounds.find((x) => x.round === m.round);
     if (!r) { r = { round: m.round, matches: [] }; rounds.push(r); }
     r.matches.push(`${m.a.label} × ${m.b.label}`);
   }
-  rounds.sort(byRoundRank);
   const groupGames = per.reduce((s, g) => s + g.games, 0);
   return { groups: per, qualifiers: Q, rounds, koSupported: !knockout || !!ko, total: groupGames + (ko || []).length, double, knockout };
 }
@@ -476,7 +504,7 @@ export function buildGroupFormat(groups, { category, bestOf = 3, bestOfKo, doubl
     for (const m of ko || []) {
       fixtures.push({
         id: `ko:${m.id}`, category, bestOf: bestOfKo || bestOf,
-        round: m.round, phase: "ko", koStage: m.stage, koIndex: m.idx, seq: seq++,
+        round: m.round, phase: "ko", koStage: m.stage, koIndex: m.idx, koRank: m.rank, koOrder: m.ord, seq: seq++,
         teamA: m.a.label, teamB: m.b.label, srcA: m.a.src, srcB: m.b.src, deps: m.deps,
       });
     }
