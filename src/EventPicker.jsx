@@ -98,7 +98,7 @@ export default function EventPicker({ me, onSignOut }) {
           </div>
         )}
 
-        <div className="filter-bar" style={{ padding: "0 0 12px", alignItems: "center" }}>
+        <div className="filter-bar ev-filters" style={{ padding: "0 0 12px", alignItems: "center" }}>
           <button className={`filter-pill ${tab === "active" ? "active" : ""}`} onClick={() => setTab("active")}>{t("Active & upcoming")}</button>
           <button className={`filter-pill ${tab === "archived" ? "active" : ""}`} onClick={() => setTab("archived")}>{t("Archived")}</button>
           <span style={{ flex: 1 }} />
