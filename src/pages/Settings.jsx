@@ -932,20 +932,43 @@ function BroadcastLinks({ eventId, games }) {
   );
 }
 
-// Round name of an added match: pick from the list or type any name. Saved
-// when leaving the field (or on Enter / picking a suggestion), so the row
-// doesn't jump to its new place while typing.
+// Round name of an added match: pick one from the list, or choose "Type a
+// name…" to write any name (e.g. "Repechage"). A typed name is saved on Enter
+// or when leaving the field, so the row doesn't jump while typing.
+const CUSTOM_ROUND = "__custom";
 function RoundInput({ value, shown, lang, onCommit }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = (v) => { const r = String(v).trim(); if (r && r !== value) onCommit(r); else setDraft(value); };
+  const tr = useT();
+  const known = ROUND_OPTIONS.includes(value);
+  const [typing, setTyping] = useState(!known);
+  const [draft, setDraft] = useState(known ? "" : value);
+  useEffect(() => { setTyping(!ROUND_OPTIONS.includes(value)); setDraft(ROUND_OPTIONS.includes(value) ? "" : value); }, [value]);
+  const commit = (v) => {
+    const r = String(v).trim();
+    if (r && r !== value) onCommit(r);
+    else if (!r && known) setTyping(false); // left empty: back to the list
+  };
+  const num = shown !== value ? shown.slice(value.length).trim() || null : null;
+  if (typing) {
+    return (
+      <span className="brk-erd-wrap">
+        <input className="brk-erd-sel" autoFocus={known} value={draft} placeholder={tr("Round name")} title={shown}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape" && known) setTyping(false); }} />
+        {num && <span className="brk-erd-num">{num}</span>}
+        <button type="button" className="brk-erd-list" title={tr("Pick from the list")}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { setTyping(false); if (!known) onCommit(ROUND_OPTIONS[0]); }}>☰</button>
+      </span>
+    );
+  }
   return (
     <span className="brk-erd-wrap">
-      <input className="brk-erd-sel" list="brk-round-options" value={draft} title={tRound(lang, shown)}
-        onChange={(e) => { setDraft(e.target.value); if (ROUND_OPTIONS.includes(e.target.value)) commit(e.target.value); }}
-        onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-      {shown !== value && /\d+$/.test(shown) && <span className="brk-erd-num">{shown.match(/\d+$/)[0]}</span>}
+      <select className="brk-erd-sel" value={value}
+        onChange={(e) => { if (e.target.value === CUSTOM_ROUND) { setDraft(""); setTyping(true); } else onCommit(e.target.value); }}>
+        {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r === value ? shown : r)}</option>)}
+        <option value={CUSTOM_ROUND}>{tr("✎ Type a name…")}</option>
+      </select>
     </span>
   );
 }
@@ -1007,9 +1030,6 @@ function BracketModal({ category, teams, groups, variant, override, onSlot, onRo
               </div>
             ))}
             <div className="brk-edit-list">
-              <datalist id="brk-round-options">
-                {ROUND_OPTIONS.map((r) => <option key={r} value={r}>{tRound(lang, r)}</option>)}
-              </datalist>
               {sorted.map((m) => (
                 <div key={m.id}
                   className={`brk-edit-row${dragId === m.id ? " dragging" : ""}${overId === m.id && dragId && dragId !== m.id ? " drop-over" : ""}`}

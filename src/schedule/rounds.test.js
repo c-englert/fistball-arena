@@ -115,3 +115,24 @@ test("Placement 15-16, typed round names and dragged order", () => {
   const i = koIds.indexOf("ko:qf2");
   assert.deepEqual(koIds.slice(i, i + 3), ["ko:qf2", "ko:x2", "ko:x1"]);
 });
+
+test("President's Cup and Qualifikation P5 rounds", () => {
+  for (const r of ["Quarterfinals President's Cup", "President's Cup 9-12", "President's Cup 13-16", "Qualifikation P5"]) assert.ok(ROUND_OPTIONS.includes(r), r);
+  assert.equal(roundRank("Quarterfinals President's Cup"), 2);
+  assert.equal(roundRank("President's Cup 9-12"), 3);
+  assert.equal(roundRank("Qualifikation P5"), 3);
+  const mkAdd = (id, round) => ({ id, round, a: { type: "seed", rank: 5 }, b: { type: "seed", rank: 6 } });
+  const ko = formatMatches(8, { added: [
+    mkAdd("q1", "Quarterfinals President's Cup"), mkAdd("q2", "Quarterfinals President's Cup"),
+    mkAdd("c1", "President's Cup 9-12"), mkAdd("c2", "President's Cup 9-12"),
+    mkAdd("g1", "Gold medal match"), mkAdd("g2", "Gold medal match"),
+  ] });
+  const r = Object.fromEntries(ko.map((m) => [m.id, m.round]));
+  assert.equal(r.q1, "Quarterfinals President's Cup 1");
+  assert.equal(r.q2, "Quarterfinals President's Cup 2");
+  assert.equal(r.c1, "President's Cup 9-12 (1)");
+  assert.equal(r.c2, "President's Cup 9-12 (2)");
+  assert.equal(r.g1, "Gold medal match"); // medal matches are never numbered
+  // President's Cup is not part of the medal quarterfinals.
+  assert.notEqual(ko.find((m) => m.id === "q1").stage, "qf");
+});
