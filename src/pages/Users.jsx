@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   subscribeOrgAdmins, addOrgAdmin, removeOrgAdmin, subscribePeople, BOOTSTRAP_ORG_ADMINS,
-  listMyEvents, subscribeMembersAt, setMemberRoleAt, removeMemberAt, mirrorMembership,
+  listMyEvents, subscribeMembersAt, setMemberRoleAt, removeMemberAt, mirrorMembership, removePerson,
 } from "../cloud.js";
 import { useT, tNow } from "../i18n.js";
 
@@ -205,6 +205,21 @@ export default function Users({ me }) {
     }
   };
 
+  // Remove a person from the list: revoke every event access, then delete
+  // their directory entry. Org-admins must be switched off first (on purpose).
+  const deletePerson = async (user) => {
+    const label = user.name ? `${user.name} (${user.email})` : user.email;
+    if (!window.confirm(tNow("Remove {name} from the list? Their access to every event is removed too. If they sign in again, they reappear in the list.", { name: label }))) return;
+    try {
+      const evIds = (members || []).filter((m) => m.email === user.email).map((m) => m.eventId);
+      for (const id of evIds) await removeMemberAt(id, user.email);
+      await removePerson(user.email);
+      setStatus("");
+    } catch (e) {
+      setStatus("Failed: " + (e?.code || e?.message || e));
+    }
+  };
+
   const loading = events === null;
 
   return (
@@ -323,7 +338,14 @@ export default function Users({ me }) {
                           </button>
                           <span className="ag-switchlbl">{tr("org-admin")}</span>
                         </div>
-                        <div className="ag-email muted-sm">{u.email}</div>
+                        <div className="ag-email muted-sm">
+                          {u.email}
+                          <button type="button" className="ag-del"
+                            disabled={isOrg || u.email === me.email}
+                            title={isOrg ? tr("Turn off org-admin first to remove this person") : u.email === me.email ? tr("You can't remove yourself") : tr("Remove from the list")}
+                            aria-label={tr("Remove from the list")}
+                            onClick={() => deletePerson(u)}>🗑</button>
+                        </div>
                       </td>
                       {cols.map((ev) => {
                         if (isOrg) return <td key={ev.id} className="ag-cell ag-full">{tr("total")}</td>;

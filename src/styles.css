@@ -354,7 +354,10 @@ details.adv-tool[open] > summary { margin-bottom: 6px; }
 .access-grid .ag-user { min-width: 230px; }
 .ag-name { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ag-nm { white-space: nowrap; }
-.ag-email { font-size: 11px; }
+.ag-email { font-size: 11px; display: flex; align-items: center; gap: 6px; }
+.ag-del { border: 0; background: none; cursor: pointer; font-size: 13px; padding: 0 2px; opacity: .45; line-height: 1; }
+.ag-del:hover:not(:disabled) { opacity: 1; }
+.ag-del:disabled { opacity: .15; cursor: not-allowed; }
 /* iOS-style switch for org-admin */
 .ios-switch { position: relative; width: 38px; height: 22px; border-radius: 999px; border: none; background: #cfd4e0; padding: 0; flex: none; cursor: pointer; transition: background .18s ease; }
 .ios-switch.on { background: var(--win); }
